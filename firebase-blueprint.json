@@ -1,0 +1,604 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Owner user profile isolated under users/{userId}",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 200 },
+        "role": { "type": "string", "enum": ["owner", "learner"] },
+        "timezone": { "type": "string", "maxLength": 64 },
+        "primaryLanguage": { "type": "string", "enum": ["uz", "en"] },
+        "githubUsername": { "type": "string", "maxLength": 64 },
+        "initialized": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "displayName", "role", "timezone", "primaryLanguage"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "UI theme, language, quiet hours, strict mode, and daily schedule preferences",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uiLanguage": { "type": "string", "enum": ["en", "uz"] },
+        "theme": { "type": "string", "enum": ["dark", "light"] },
+        "strictMode": { "type": "boolean" },
+        "paused": { "type": "boolean" },
+        "quietHoursStart": { "type": "string", "maxLength": 5, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "quietHoursEnd": { "type": "string", "maxLength": 5, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "dailyTokenBudget": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "uiLanguage", "theme", "strictMode", "paused"]
+    },
+    "TelegramAccount": {
+      "title": "TelegramAccount",
+      "description": "Allowlisted Telegram account mapping for the owner",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "telegramUserId": { "type": "string", "maxLength": 32 },
+        "username": { "type": "string", "maxLength": 64 },
+        "verified": { "type": "boolean" },
+        "languageCode": { "type": "string", "maxLength": 10 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "telegramUserId", "verified"]
+    },
+    "LearningPath": {
+      "title": "LearningPath",
+      "description": "Structured curriculum track (21-day intensive or 120-150 day career roadmap)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "titleUz": { "type": "string", "maxLength": 160 },
+        "durationDays": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "PLANNED", "COMPLETED"] },
+        "description": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["ownerId", "title", "durationDays", "status"]
+    },
+    "CurriculumModule": {
+      "title": "CurriculumModule",
+      "description": "Grouped phase inside a learning path",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "pathId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "order": { "type": "number" },
+        "summary": { "type": "string", "maxLength": 600 }
+      },
+      "required": ["ownerId", "pathId", "title", "order"]
+    },
+    "Lesson": {
+      "title": "Lesson",
+      "description": "Rich C#/.NET lesson with analogies, Laravel comparisons, code, exercises, and quiz",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "day": { "type": "number" },
+        "pathId": { "type": "string", "maxLength": 128 },
+        "moduleId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "titleUz": { "type": "string", "maxLength": 200 },
+        "prerequisiteLessonId": { "type": "string", "maxLength": 128 },
+        "difficulty": { "type": "string", "enum": ["beginner", "intermediate", "advanced"] },
+        "docsUrl": { "type": "string", "maxLength": 500 },
+        "estimatedMinutes": { "type": "number" }
+      },
+      "required": ["ownerId", "day", "pathId", "title", "difficulty"]
+    },
+    "LessonProgress": {
+      "title": "LessonProgress",
+      "description": "Tracks prerequisite mastery and completion status for a lesson",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["LOCKED", "AVAILABLE", "IN_PROGRESS", "MASTERED"] },
+        "quizScore": { "type": "number" },
+        "attempts": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "lessonId", "status"]
+    },
+    "DailyPlan": {
+      "title": "DailyPlan",
+      "description": "Editable Asia/Tashkent daily schedule blocks",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "time": { "type": "string", "maxLength": 5, "pattern": "^[0-2][0-9]:[0-5][0-9]$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "titleUz": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 60 },
+        "enabled": { "type": "boolean" },
+        "order": { "type": "number" }
+      },
+      "required": ["ownerId", "time", "title", "enabled", "order"]
+    },
+    "Assignment": {
+      "title": "Assignment",
+      "description": "Practical engineering assignment with enforced state machine",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lessonId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "prompt": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["PENDING", "IN_PROGRESS", "SUBMITTED", "REVIEWING", "PASSED", "NEEDS_REVISION"] },
+        "dueDate": { "type": "string", "maxLength": 64 },
+        "score": { "type": "number" },
+        "attempts": { "type": "number" }
+      },
+      "required": ["ownerId", "title", "status"]
+    },
+    "Submission": {
+      "title": "Submission",
+      "description": "Student C# code submission tied to an assignment",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "assignmentId": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "enum": ["web", "telegram", "github"] },
+        "code": { "type": "string", "maxLength": 30000 },
+        "notes": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["ownerId", "assignmentId", "source", "code"]
+    },
+    "CodeReview": {
+      "title": "CodeReview",
+      "description": "Structured 0-100 code assessment explicitly marked static AI vs sandbox",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "submissionId": { "type": "string", "maxLength": 128 },
+        "score": { "type": "number" },
+        "analysisMode": { "type": "string", "enum": ["static_ai", "isolated_sandbox"] },
+        "summary": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["ownerId", "score", "analysisMode", "summary"]
+    },
+    "Examination": {
+      "title": "Examination",
+      "description": "Module or milestone technical examination definition",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "scope": { "type": "string", "maxLength": 200 },
+        "passingScore": { "type": "number" }
+      },
+      "required": ["ownerId", "title", "passingScore"]
+    },
+    "ExamResult": {
+      "title": "ExamResult",
+      "description": "Recorded exam attempt and competency feedback",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128 },
+        "score": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "feedback": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["ownerId", "examId", "score", "passed"]
+    },
+    "SkillMastery": {
+      "title": "SkillMastery",
+      "description": "Competency score across C#, .NET, algorithms, architecture, SQL, testing",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "skill": { "type": "string", "maxLength": 100 },
+        "score": { "type": "number" },
+        "evidenceCount": { "type": "number" }
+      },
+      "required": ["ownerId", "skill", "score"]
+    },
+    "GithubConnection": {
+      "title": "GithubConnection",
+      "description": "Read-only GitHub account connection metadata",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "username": { "type": "string", "maxLength": 64 },
+        "permissionMode": { "type": "string", "enum": ["read_only"] },
+        "lastSyncedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "username", "permissionMode"]
+    },
+    "GithubProject": {
+      "title": "GithubProject",
+      "description": "Tracked repository or one of the 5 core .NET portfolio projects",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "repoUrl": { "type": "string", "maxLength": 400 },
+        "isPortfolioTarget": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["PLANNED", "IN_PROGRESS", "ACTIVE", "COMPLETED"] }
+      },
+      "required": ["ownerId", "name", "status"]
+    },
+    "GithubActivity": {
+      "title": "GithubActivity",
+      "description": "Synced real commit, PR, or issue event from GitHub REST API",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "repoName": { "type": "string", "maxLength": 120 },
+        "eventType": { "type": "string", "maxLength": 64 },
+        "message": { "type": "string", "maxLength": 500 },
+        "occurredAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "repoName", "eventType"]
+    },
+    "ProjectMilestone": {
+      "title": "ProjectMilestone",
+      "description": "Incremental milestone for a portfolio project",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "projectId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "completed": { "type": "boolean" },
+        "order": { "type": "number" }
+      },
+      "required": ["ownerId", "projectId", "title", "completed", "order"]
+    },
+    "FocusSession": {
+      "title": "FocusSession",
+      "description": "Tracked deep-work coding focus block",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "maxLength": 200 },
+        "plannedMinutes": { "type": "number" },
+        "elapsedMinutes": { "type": "number" },
+        "status": { "type": "string", "enum": ["ACTIVE", "COMPLETED", "CANCELLED"] }
+      },
+      "required": ["ownerId", "topic", "plannedMinutes", "status"]
+    },
+    "Reminder": {
+      "title": "Reminder",
+      "description": "Configurable Telegram accountability reminder",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "scheduledTime": { "type": "string", "maxLength": 5 },
+        "enabled": { "type": "boolean" }
+      },
+      "required": ["ownerId", "title", "scheduledTime", "enabled"]
+    },
+    "NotificationJob": {
+      "title": "NotificationJob",
+      "description": "Persistent scheduled delivery job with idempotency key and retry count",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "idempotencyKey": { "type": "string", "maxLength": 128 },
+        "channel": { "type": "string", "enum": ["telegram", "web"] },
+        "message": { "type": "string", "maxLength": 4000 },
+        "status": { "type": "string", "enum": ["QUEUED", "SENT", "FAILED", "SKIPPED_QUIET_HOURS"] },
+        "retries": { "type": "number" }
+      },
+      "required": ["ownerId", "idempotencyKey", "channel", "status"]
+    },
+    "Conversation": {
+      "title": "Conversation",
+      "description": "Mentorship chat session header",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "channel": { "type": "string", "enum": ["web", "telegram"] },
+        "agentId": { "type": "string", "maxLength": 64 },
+        "summary": { "type": "string", "maxLength": 2000 }
+      },
+      "required": ["ownerId", "channel", "agentId"]
+    },
+    "Message": {
+      "title": "Message",
+      "description": "Individual message inside a conversation",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "conversationId": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "maxLength": 12000 }
+      },
+      "required": ["ownerId", "conversationId", "role", "content"]
+    },
+    "AiMemory": {
+      "title": "AiMemory",
+      "description": "Compressed long-term learning memory record controllable by owner",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "category": { "type": "string", "enum": ["mistake", "gap", "achievement", "preference", "goal", "summary"] },
+        "content": { "type": "string", "maxLength": 2000 },
+        "importance": { "type": "number" }
+      },
+      "required": ["ownerId", "category", "content"]
+    },
+    "AgentConfiguration": {
+      "title": "AgentConfiguration",
+      "description": "Configuration for one of the 12 specialized AI agents",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentKey": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "modelTier": { "type": "string", "enum": ["fast", "reasoning"] },
+        "enabled": { "type": "boolean" },
+        "systemInstruction": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["ownerId", "agentKey", "name", "modelTier", "enabled"]
+    },
+    "AgentExecution": {
+      "title": "AgentExecution",
+      "description": "Execution trace and token estimate for an AI agent run",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "agentKey": { "type": "string", "maxLength": 64 },
+        "model": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["OK", "ERROR"] },
+        "estimatedTokens": { "type": "number" },
+        "latencyMs": { "type": "number" }
+      },
+      "required": ["ownerId", "agentKey", "model", "status"]
+    },
+    "DailyReport": {
+      "title": "DailyReport",
+      "description": "End-of-day accountability reflection and tomorrow's plan",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "completedTasks": { "type": "number" }
+      },
+      "required": ["ownerId", "dateKey", "summary"]
+    },
+    "WeeklyReport": {
+      "title": "WeeklyReport",
+      "description": "Weekly engineering growth digest",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "weekKey": { "type": "string", "maxLength": 12 },
+        "summary": { "type": "string", "maxLength": 4000 }
+      },
+      "required": ["ownerId", "weekKey", "summary"]
+    },
+    "MotivationHistory": {
+      "title": "MotivationHistory",
+      "description": "Contextual personalized motivation log",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "message": { "type": "string", "maxLength": 2000 },
+        "contextBasis": { "type": "string", "maxLength": 500 }
+      },
+      "required": ["ownerId", "message"]
+    },
+    "ProjectIdea": {
+      "title": "ProjectIdea",
+      "description": "Daily ability-matched practical engineering project idea",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 3000 },
+        "difficulty": { "type": "string", "maxLength": 40 },
+        "saved": { "type": "boolean" }
+      },
+      "required": ["ownerId", "title", "description"]
+    },
+    "JobVacancy": {
+      "title": "JobVacancy",
+      "description": "Saved or fetched real developer vacancy (never fabricated)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "company": { "type": "string", "maxLength": 160 },
+        "location": { "type": "string", "maxLength": 120 },
+        "url": { "type": "string", "maxLength": 500 },
+        "source": { "type": "string", "maxLength": 120 }
+      },
+      "required": ["ownerId", "title", "company", "url"]
+    },
+    "ApiUsage": {
+      "title": "ApiUsage",
+      "description": "Recorded token and API request usage metrics",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "service": { "type": "string", "enum": ["gemini", "telegram", "github", "jobs", "sandbox"] },
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "requests": { "type": "number" },
+        "estimatedTokens": { "type": "number" }
+      },
+      "required": ["ownerId", "service", "dateKey", "requests"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Security and operational audit record with secret redaction",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": { "type": "string", "maxLength": 120 },
+        "actor": { "type": "string", "maxLength": 120 },
+        "details": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["ownerId", "action", "actor"]
+    },
+    "SystemSetting": {
+      "title": "SystemSetting",
+      "description": "Non-secret runtime settings and budget thresholds",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "key": { "type": "string", "maxLength": 120 },
+        "value": { "type": "string", "maxLength": 1000 }
+      },
+      "required": ["ownerId", "key", "value"]
+    },
+    "ProcessedTelegramUpdate": {
+      "title": "ProcessedTelegramUpdate",
+      "description": "Idempotency ledger for deduplicating Telegram webhook update_id values",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "updateId": { "type": "string", "maxLength": 64 }
+      },
+      "required": ["ownerId", "updateId"]
+    },
+    "Flashcard": {
+      "title": "Flashcard",
+      "description": "SM-2 spaced repetition flashcard generated from lessons, mistakes, or interviews",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "front": { "type": "string", "maxLength": 1000 },
+        "back": { "type": "string", "maxLength": 3000 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "sourceType": { "type": "string", "enum": ["lesson", "code_review", "interview", "misconception", "manual"] },
+        "easeFactor": { "type": "number" },
+        "intervalDays": { "type": "number" },
+        "repetitions": { "type": "number" },
+        "lapses": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 10 },
+        "lastQuality": { "type": "number" }
+      },
+      "required": ["ownerId", "front", "back", "topic", "sourceType", "dueDate"]
+    },
+    "MockInterview": {
+      "title": "MockInterview",
+      "description": "Simulated Junior/Middle .NET Backend interview session with rubric scoring",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "track": { "type": "string", "enum": ["csharp_clr", "aspnet_ef", "sql_postgres", "solid_arch", "algorithms", "system_design"] },
+        "difficulty": { "type": "string", "enum": ["junior", "middle"] },
+        "status": { "type": "string", "enum": ["IN_PROGRESS", "COMPLETED"] },
+        "overallScore": { "type": "number" }
+      },
+      "required": ["ownerId", "track", "difficulty", "status"]
+    },
+    "FeynmanCheck": {
+      "title": "FeynmanCheck",
+      "description": "Feynman explain-back comprehension check with rubric scoring and Socratic follow-up",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "day": { "type": "number" },
+        "concept": { "type": "string", "maxLength": 200 },
+        "studentExplanation": { "type": "string", "maxLength": 5000 },
+        "score": { "type": "number" },
+        "passed": { "type": "boolean" },
+        "socraticFollowUp": { "type": "string", "maxLength": 1500 }
+      },
+      "required": ["ownerId", "concept", "studentExplanation", "score", "passed"]
+    },
+    "Misconception": {
+      "title": "Misconception",
+      "description": "Automatically extracted recurring misconception or knowledge gap",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topic": { "type": "string", "maxLength": 120 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "severity": { "type": "string", "enum": ["low", "medium", "high"] },
+        "status": { "type": "string", "enum": ["ACTIVE", "RESOLVED"] },
+        "occurrences": { "type": "number" },
+        "sourceChannel": { "type": "string", "enum": ["web", "telegram"] }
+      },
+      "required": ["ownerId", "topic", "summary", "severity", "status"]
+    },
+    "ActivityDay": {
+      "title": "ActivityDay",
+      "description": "Daily real activity ledger for heatmap and streak calculation (Asia/Tashkent)",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "dateKey": { "type": "string", "maxLength": 10 },
+        "activeScore": { "type": "number" },
+        "lessonsCompleted": { "type": "number" },
+        "assignmentsPassed": { "type": "number" },
+        "flashcardsReviewed": { "type": "number" },
+        "feynmanAttempts": { "type": "number" },
+        "interviewsCompleted": { "type": "number" },
+        "focusMinutes": { "type": "number" },
+        "codeReviews": { "type": "number" }
+      },
+      "required": ["ownerId", "dateKey", "activeScore"]
+    },
+    "CareerAudit": {
+      "title": "CareerAudit",
+      "description": "ATS CV match or GitHub README audit report with skill-gap mapping",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "auditType": { "type": "string", "enum": ["cv_match", "github_readme"] },
+        "targetTitle": { "type": "string", "maxLength": 200 },
+        "matchPercent": { "type": "number" },
+        "generatedMarkdown": { "type": "string", "maxLength": 12000 }
+      },
+      "required": ["ownerId", "auditType", "targetTitle", "matchPercent"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": "UserProfile", "description": "Owner profile records" },
+    "/userPreferences/{docId}": { "schema": "UserPreferences", "description": "User interface and accountability preferences" },
+    "/telegramAccounts/{docId}": { "schema": "TelegramAccount", "description": "Allowlisted Telegram account mappings" },
+    "/learningPaths/{docId}": { "schema": "LearningPath", "description": "Curriculum tracks" },
+    "/curriculumModules/{docId}": { "schema": "CurriculumModule", "description": "Modules within tracks" },
+    "/lessons/{docId}": { "schema": "Lesson", "description": "Structured C#/.NET lessons" },
+    "/lessonProgress/{docId}": { "schema": "LessonProgress", "description": "Owner mastery status per lesson" },
+    "/dailyPlans/{docId}": { "schema": "DailyPlan", "description": "Editable daily schedule blocks" },
+    "/assignments/{docId}": { "schema": "Assignment", "description": "Practical coding assignments" },
+    "/submissions/{docId}": { "schema": "Submission", "description": "Submitted C# solutions" },
+    "/codeReviews/{docId}": { "schema": "CodeReview", "description": "Structured AI/sandbox code review reports" },
+    "/examinations/{docId}": { "schema": "Examination", "description": "Exam definitions" },
+    "/examResults/{docId}": { "schema": "ExamResult", "description": "Recorded examination results" },
+    "/skillMastery/{docId}": { "schema": "SkillMastery", "description": "Measured competency per skill domain" },
+    "/githubConnections/{docId}": { "schema": "GithubConnection", "description": "GitHub read-only connection metadata" },
+    "/githubProjects/{docId}": { "schema": "GithubProject", "description": "Synced repositories and portfolio targets" },
+    "/githubActivity/{docId}": { "schema": "GithubActivity", "description": "Synced commits, PRs, and issues" },
+    "/projectMilestones/{docId}": { "schema": "ProjectMilestone", "description": "Milestones for portfolio projects" },
+    "/focusSessions/{docId}": { "schema": "FocusSession", "description": "Deep-work focus session records" },
+    "/reminders/{docId}": { "schema": "Reminder", "description": "Accountability reminders" },
+    "/notificationJobs/{docId}": { "schema": "NotificationJob", "description": "Scheduled delivery jobs" },
+    "/conversations/{docId}": { "schema": "Conversation", "description": "Conversation threads" },
+    "/messages/{docId}": { "schema": "Message", "description": "Conversation messages" },
+    "/aiMemories/{docId}": { "schema": "AiMemory", "description": "Long-term learning memory entries" },
+    "/agentConfigurations/{docId}": { "schema": "AgentConfiguration", "description": "Configurations for 12 AI agents" },
+    "/agentExecutions/{docId}": { "schema": "AgentExecution", "description": "Agent run logs and token tracking" },
+    "/dailyReports/{docId}": { "schema": "DailyReport", "description": "End-of-day accountability reports" },
+    "/weeklyReports/{docId}": { "schema": "WeeklyReport", "description": "Weekly digest reports" },
+    "/motivationHistory/{docId}": { "schema": "MotivationHistory", "description": "Contextual motivation logs" },
+    "/projectIdeas/{docId}": { "schema": "ProjectIdea", "description": "Daily ability-matched project ideas" },
+    "/jobVacancies/{docId}": { "schema": "JobVacancy", "description": "Real developer job listings" },
+    "/apiUsage/{docId}": { "schema": "ApiUsage", "description": "Aggregated API request and token usage" },
+    "/auditLogs/{docId}": { "schema": "AuditLog", "description": "Security and action audit logs" },
+    "/systemSettings/{docId}": { "schema": "SystemSetting", "description": "Non-secret system configuration entries" },
+    "/processedTelegramUpdates/{docId}": { "schema": "ProcessedTelegramUpdate", "description": "Processed Telegram webhook IDs" },
+    "/flashcards/{docId}": { "schema": "Flashcard", "description": "SM-2 spaced repetition flashcards" },
+    "/mockInterviews/{docId}": { "schema": "MockInterview", "description": "Simulated .NET backend interview sessions" },
+    "/feynmanChecks/{docId}": { "schema": "FeynmanCheck", "description": "Feynman explain-back rubric checks" },
+    "/misconceptions/{docId}": { "schema": "Misconception", "description": "Auto-tracked recurring misconceptions" },
+    "/activityDays/{docId}": { "schema": "ActivityDay", "description": "Daily activity records for heatmap and streaks" },
+    "/careerAudits/{docId}": { "schema": "CareerAudit", "description": "ATS resume match and GitHub README audits" }
+  }
+}

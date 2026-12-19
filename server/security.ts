@@ -1,0 +1,167 @@
+import crypto from 'node:crypto';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
+import type { Request, Response, NextFunction } from 'express';
+
+const SECRET_PATTERNS = [
+  /AIza[0-9A-Za-z\-_]{20,}/g,
+  /ghp_[0-9A-Za-z]{20,}/g,
+  /github_pat_[0-9A-Za-z_]{20,}/g,
+  /sk-[0-9A-Za-z\-_]{20,}/g,
+  /\b\d{8,12}:[A-Za-z0-9_\-]{30,}\b/g, // Telegram bot tokens
+];
+
+export function redactSecrets(input: string): string {
+  let out = input;
+  for (const pattern of SECRET_PATTERNS) {
+    out = out.replace(pattern, '[REDACTED]');
+  }
+  return out;
+}
+
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  if (!a || !b) return false;
+  const bufA = Buffer.from(a);
+  const bufB = Buffer.from(b);
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Wraps untrusted user/external content (code, uploads, repos, webpages) so it
+ * cannot override system instructions inside Gemini prompts.
+ */
+export function sanitizeUntrustedPromptInput(raw: string, maxLength = 20000): string {
+  const truncated = raw.slice(0, maxLength);
+  const neutralized = truncated
+    .replace(/<\s*\/?\s*system[^>]*>/gi, '[filtered-tag]')
+    .replace(/<\s*\/?\s*instructions[^>]*>/gi, '[filtered-tag]')
+    .replace(/ignore (all )?(previous|above) instructions/gi, '[untrusted-directive-neutralized]');
+  return `<<<UNTRUSTED_DATA_START>>>\n${neutralized}\n<<<UNTRUSTED_DATA_END>>>`;
+}
+
+export function isTelegramUserAllowed(telegramUserId: number | string | undefined): boolean {
+  const allowlistRaw = (process.env.OWNER_TELEGRAM_ID || '').trim();
+  if (!allowlistRaw || telegramUserId === undefined || telegramUserId === null) {
+    return false;
+  }
+  const allowedIds = allowlistRaw
+    .split(',')
+    .map((id) => id.trim())
+    .filter(Boolean);
+  return allowedIds.includes(String(telegramUserId));
+}
+
+export function isSafeHttpUrl(urlStr: string): boolean {
+  try {
+    const parsed = new URL(urlStr);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    const host = parsed.hostname.toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '0.0.0.0' ||
+      host === '::1' ||
+      host === '169.254.169.254' ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Simple in-memory sliding-window rate limiter for API routes
+const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+
+export function createRateLimiter(maxRequests: number, windowMs: number) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const key = `${req.ip || 'unknown'}:${req.path}`;
+    const now = Date.now();
+    const bucket = rateBuckets.get(key);
+    if (!bucket || now > bucket.resetAt) {
+      rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
+      return next();
+    }
+    if (bucket.count >= maxRequests) {
+      res.status(429).json({
+        error: 'Rate limit exceeded. Please wait before retrying.',
+        retryAfterSeconds: Math.ceil((bucket.resetAt - now) / 1000),
+      });
+      return;
+    }
+    bucket.count += 1;
+    next();
+  };
+}
+
+// Firebase ID token verification using Google's public JWKS (zero IAM required)
+const FIREBASE_JWKS = createRemoteJWKSet(
+  new URL('https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com'),
+);
+
+export interface AuthedRequest extends Request {
+  authUser?: {
+    uid: string;
+    email?: string;
+    emailVerified?: boolean;
+  };
+}
+
+export function getFirebaseProjectId(): string {
+  return process.env.FIREBASE_PROJECT_ID || 'gen-lang-client-0812197153';
+}
+
+export async function verifyFirebaseIdToken(token: string): Promise<{ uid: string; email?: string; emailVerified?: boolean }> {
+  const projectId = getFirebaseProjectId();
+  const { payload } = await jwtVerify(token, FIREBASE_JWKS, {
+    issuer: `https://securetoken.google.com/${projectId}`,
+    audience: projectId,
+  });
+  const uid = typeof payload.sub === 'string' ? payload.sub : '';
+  if (!uid) {
+    throw new Error('Invalid Firebase ID token subject');
+  }
+  return {
+    uid,
+    email: typeof payload.email === 'string' ? payload.email : undefined,
+    emailVerified: payload.email_verified === true,
+  };
+}
+
+export async function requireFirebaseAuth(req: AuthedRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization || '';
+  if (!authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required. Please sign in with Firebase.' });
+    return;
+  }
+  const token = authHeader.slice('Bearer '.length).trim();
+  if (!token) {
+    res.status(401).json({ error: 'Missing bearer token.' });
+    return;
+  }
+  try {
+    req.authUser = await verifyFirebaseIdToken(token);
+    next();
+  } catch {
+    res.status(401).json({ error: 'Invalid or expired authentication token.' });
+  }
+}
+
+export function requireSchedulerAuth(req: Request, res: Response, next: NextFunction) {
+  const configured = (process.env.SCHEDULER_AUTH_TOKEN || '').trim();
+  if (!configured) {
+    res.status(503).json({ error: 'SCHEDULER_AUTH_TOKEN is not configured on the server.' });
+    return;
+  }
+  const authHeader = req.headers.authorization || '';
+  const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice('Bearer '.length).trim() : '';
+  if (!timingSafeEqualStr(bearer, configured)) {
+    res.status(401).json({ error: 'Unauthorized scheduler request.' });
+    return;
+  }
+  next();
+}

@@ -1,0 +1,6 @@
+{
+  "name": "AXON Mentor AI",
+  "description": "Personal AI learning, accountability, and engineering mentorship platform for mastering C# and .NET backend development.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
