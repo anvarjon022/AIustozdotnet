@@ -96,7 +96,7 @@ export async function ensureUserProfile(user: {
     const existing = await getDoc(ref);
     if (!existing.exists()) {
       const role =
-        user.email === 'ciscouzbekistan@gmail.com' && user.emailVerified === true
+        user.email === 'dasturchi.info@gmail.com' && user.emailVerified === true
           ? 'owner'
           : 'learner';
       await setDoc(ref, {

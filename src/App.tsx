@@ -21,6 +21,7 @@ import {
 } from './lib/firestoreStore';
 import { COPY, getPageLabel, NAV_GROUPS, type PageId, type UILanguage } from './lib/i18n';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { NeuralLoginScreen } from './components/NeuralLoginScreen';
 import {
   AssignmentsView,
   CodeReviewView,
@@ -148,6 +149,28 @@ export default function App() {
 
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (u) => {
+      if (u && (u.email?.toLowerCase() !== 'dasturchi.info@gmail.com' || !u.emailVerified)) {
+        const deniedEmail = u.email || 'unknown';
+        await signOut(auth).catch(() => undefined);
+        setUser(null);
+        setSnapshot(null);
+        setWorkspaceError(null);
+        setAuthReady(true);
+        const msg =
+          lang === 'uz'
+            ? `Kirish rad etildi (${deniedEmail}). Ushbu admin panel faqat dasturchi.info@gmail.com uchun ochiq.`
+            : `Access denied (${deniedEmail}). This admin panel is restricted to dasturchi.info@gmail.com.`;
+        setAuthError({
+          code: 'auth/owner-only',
+          message: msg,
+          hint:
+            lang === 'uz'
+              ? 'Google hisobni almashtirib dasturchi.info@gmail.com bilan kiring.'
+              : 'Please switch accounts and sign in with dasturchi.info@gmail.com.',
+        });
+        showToast(msg, 'error');
+        return;
+      }
       setUser(u);
       setAuthReady(true);
       if (u) {
@@ -159,7 +182,7 @@ export default function App() {
       }
     });
     return unsub;
-  }, [loadAuthenticatedUser]);
+  }, [lang, loadAuthenticatedUser, showToast]);
 
   const handleSignIn = async () => {
     if (signingIn) return;
@@ -242,106 +265,20 @@ export default function App() {
   if (!user) {
     return (
       <ErrorBoundary>
-        <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#0B0F17] text-slate-900 dark:text-slate-100 flex flex-col">
-          <header className="flex items-center justify-between px-6 py-4 border-b border-slate-200 dark:border-slate-800">
-            <span className="text-base font-semibold tracking-tight whitespace-nowrap shrink-0 font-[var(--font-display)]">
-              AXON Mentor AI
-            </span>
-            <div className="flex items-center gap-2">
-              <button
-                onClick={() => setLang(lang === 'en' ? 'uz' : 'en')}
-                className="px-2.5 py-1.5 text-xs font-medium rounded-md border border-slate-200 dark:border-slate-800 whitespace-nowrap shrink-0"
-              >
-                {lang === 'en' ? 'UZ' : 'EN'}
-              </button>
-              <button
-                onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                className="p-2 rounded-md border border-slate-200 dark:border-slate-800"
-                aria-label="Toggle theme"
-              >
-                {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-              </button>
-            </div>
-          </header>
-
-          <main className="flex-1 flex items-center justify-center p-6">
-            <div className="max-w-md w-full border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#111827] rounded-2xl p-8 space-y-5">
-              <div className="space-y-2">
-                <h1 className="text-2xl font-semibold tracking-tight">{COPY[lang].signInTitle}</h1>
-                <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-400">
-                  {COPY[lang].signInSubtitle}
-                </p>
-              </div>
-
-              {authError && (
-                <div
-                  role="alert"
-                  className="rounded-lg border border-red-200 dark:border-red-900/70 bg-red-50 dark:bg-red-950/50 p-3.5 space-y-2 text-xs text-red-800 dark:text-red-200"
-                >
-                  <div className="flex items-start gap-2">
-                    <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-red-600 dark:text-red-400" />
-                    <div className="space-y-1 min-w-0">
-                      <p className="font-semibold">{authError.message}</p>
-                      <p className="text-red-700/90 dark:text-red-200/80 leading-relaxed">
-                        {authError.hint}
-                      </p>
-                      <p className="font-mono text-[11px] opacity-80 break-all">
-                        {lang === 'uz' ? 'Xato kodi' : 'Error code'}: {authError.code}
-                      </p>
-                    </div>
-                  </div>
-                  {authError.showHostname && currentHost && (
-                    <button
-                      type="button"
-                      onClick={handleCopyHostname}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded border border-red-300 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/40 font-mono text-[11px]"
-                    >
-                      <Copy className="w-3 h-3" />
-                      {currentHost}
-                    </button>
-                  )}
-                </div>
-              )}
-
-              <button
-                type="button"
-                onClick={handleSignIn}
-                disabled={signingIn}
-                className="w-full py-2.5 px-4 text-sm font-medium rounded-lg bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-60 disabled:cursor-not-allowed transition-colors"
-              >
-                {signingIn
-                  ? lang === 'uz'
-                    ? 'Google oynasi ochilmoqda...'
-                    : 'Opening Google Sign-In...'
-                  : COPY[lang].signInButton}
-              </button>
-
-              {(isInIframe || authError?.suggestNewTab) && currentUrl && (
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#0F172A] p-3 text-xs text-slate-600 dark:text-slate-400 space-y-2">
-                  <p className="leading-relaxed">
-                    {lang === 'uz'
-                      ? 'Agar ichki ko\'rish oynasida (iframe) Google popup bloklansa, ilovani yangi tabda ochib kiring.'
-                      : 'If the preview iframe blocks the Google popup, open this app in a standalone browser tab to sign in.'}
-                  </p>
-                  <a
-                    href={currentUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center gap-1.5 font-medium text-blue-600 dark:text-blue-400 hover:underline"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5" />
-                    {lang === 'uz' ? 'Yangi tabda ochish' : 'Open in new tab'}
-                  </a>
-                </div>
-              )}
-
-              <p className="text-xs text-slate-500 dark:text-slate-400 text-center">
-                {COPY[lang].ownerOnlyNotice}
-              </p>
-            </div>
-          </main>
-          {toastBanner}
-        </div>
+        <NeuralLoginScreen
+          lang={lang}
+          theme={theme}
+          signingIn={signingIn}
+          authError={authError}
+          currentHost={currentHost}
+          currentUrl={currentUrl}
+          isInIframe={isInIframe}
+          onToggleLang={() => setLang(lang === 'en' ? 'uz' : 'en')}
+          onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
+          onSignIn={handleSignIn}
+          onCopyHostname={handleCopyHostname}
+        />
+        {toastBanner}
       </ErrorBoundary>
     );
   }

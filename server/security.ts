@@ -132,6 +132,17 @@ export async function verifyFirebaseIdToken(token: string): Promise<{ uid: strin
   };
 }
 
+export function isOwnerEmailAllowed(email?: string, emailVerified?: boolean): boolean {
+  if (!email || emailVerified !== true) return false;
+  const raw = (process.env.OWNER_EMAIL || 'dasturchi.info@gmail.com').trim();
+  const allowed = raw
+    .split(',')
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean);
+  if (allowed.length === 0) return false;
+  return allowed.includes(email.trim().toLowerCase());
+}
+
 export async function requireFirebaseAuth(req: AuthedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization || '';
   if (!authHeader.startsWith('Bearer ')) {
@@ -144,7 +155,12 @@ export async function requireFirebaseAuth(req: AuthedRequest, res: Response, nex
     return;
   }
   try {
-    req.authUser = await verifyFirebaseIdToken(token);
+    const authUser = await verifyFirebaseIdToken(token);
+    if (!isOwnerEmailAllowed(authUser.email, authUser.emailVerified)) {
+      res.status(403).json({ error: 'Access restricted to the authorized owner Google account.' });
+      return;
+    }
+    req.authUser = authUser;
     next();
   } catch {
     res.status(401).json({ error: 'Invalid or expired authentication token.' });

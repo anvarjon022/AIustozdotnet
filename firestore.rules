@@ -44,7 +44,7 @@ service cloud.firestore {
 
     function isOwnerEmail() {
       return isSignedIn()
-        && request.auth.token.email == 'ciscouzbekistan@gmail.com'
+        && request.auth.token.email == 'dasturchi.info@gmail.com'
         && request.auth.token.email_verified == true;
     }
 

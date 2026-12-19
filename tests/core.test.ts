@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   redactSecrets,
   sanitizeUntrustedPromptInput,
+  isOwnerEmailAllowed,
   isTelegramUserAllowed,
   isSafeHttpUrl,
   timingSafeEqualStr,
@@ -262,4 +263,16 @@ test('ensureRuntimeSecrets auto-generates strong webhook and scheduler secrets w
   else delete process.env.TELEGRAM_WEBHOOK_SECRET;
   if (prevSched !== undefined) process.env.SCHEDULER_AUTH_TOKEN = prevSched;
   else delete process.env.SCHEDULER_AUTH_TOKEN;
+});
+
+test('isOwnerEmailAllowed permits only verified owner Google email', () => {
+  const prev = process.env.OWNER_EMAIL;
+  process.env.OWNER_EMAIL = 'dasturchi.info@gmail.com';
+  assert.equal(isOwnerEmailAllowed('dasturchi.info@gmail.com', true), true);
+  assert.equal(isOwnerEmailAllowed('DASTURCHI.INFO@GMAIL.COM', true), true);
+  assert.equal(isOwnerEmailAllowed('dasturchi.info@gmail.com', false), false);
+  assert.equal(isOwnerEmailAllowed('intruder@gmail.com', true), false);
+  assert.equal(isOwnerEmailAllowed(undefined, true), false);
+  if (prev !== undefined) process.env.OWNER_EMAIL = prev;
+  else delete process.env.OWNER_EMAIL;
 });
