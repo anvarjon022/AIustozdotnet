@@ -18,6 +18,12 @@ import {
 } from './server/agents.ts';
 import { computeLineDiff, MASTERY_THRESHOLD_PERCENT } from './server/pedagogy.ts';
 import {
+  ensureRuntimeSecrets,
+  getAutoBootStatus,
+  startInternalSchedulerDaemon,
+  tryAutoRegisterTelegram,
+} from './server/autoboot.ts';
+import {
   getTelegramBotToken,
   getTelegramWebhookSecret,
   handleTelegramUpdate,
@@ -61,6 +67,9 @@ import {
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+// Auto-generate internal cryptographic secrets if omitted from environment
+ensureRuntimeSecrets();
+
 const app = express();
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '2mb' }));
@@ -76,6 +85,10 @@ app.get('/api/health', (req, res) => {
     host: req.headers.host,
     protocol: req.protocol,
   });
+  if (detected.url.startsWith('https://')) {
+    tryAutoRegisterTelegram(detected.url);
+  }
+  const autoBoot = getAutoBootStatus();
   res.json({
     ok: true,
     service: 'axon-mentor-ai',
@@ -85,6 +98,11 @@ app.get('/api/health', (req, res) => {
     hhmm: getAsiaTashkentTimeHHMM(),
     baseUrl: detected.url,
     baseUrlSource: detected.source,
+    autoBoot: {
+      schedulerDaemonActive: autoBoot.schedulerDaemonActive,
+      webhookAutoRegistered: autoBoot.webhookAutoRegistered,
+      commandsSynced: autoBoot.commandsSynced,
+    },
   });
 });
 
@@ -152,6 +170,7 @@ app.get('/api/integrations/status', apiLimiter, requireFirebaseAuth, (req, res) 
       publicSource: 'Remotive Public API',
       status: customJobsReady ? 'custom_and_public' : 'public_only',
     },
+    autoBoot: getAutoBootStatus(),
   });
 });
 
@@ -554,6 +573,8 @@ async function startServer() {
 
   app.listen(port, '0.0.0.0', () => {
     console.log(`AXON Mentor AI server listening on port ${port}`);
+    startInternalSchedulerDaemon();
+    tryAutoRegisterTelegram();
   });
 }
 

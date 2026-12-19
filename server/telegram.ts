@@ -177,6 +177,22 @@ export async function registerTelegramWebhook(baseUrl: string): Promise<{ ok: bo
   }
 }
 
+export async function syncTelegramCommands(): Promise<{ ok: boolean; count?: number; error?: string }> {
+  if (!getTelegramBotToken()) {
+    return { ok: false, error: 'TELEGRAM_BOT_TOKEN is not configured.' };
+  }
+  const commands = Object.entries(TELEGRAM_COMMANDS_UZ).map(([cmd, description]) => ({
+    command: cmd.replace(/^\//, '').toLowerCase().slice(0, 32),
+    description: description.slice(0, 256),
+  }));
+  try {
+    await telegramApiCall('setMyCommands', { commands });
+    return { ok: true, count: commands.length };
+  } catch (err) {
+    return { ok: false, error: redactSecrets(err instanceof Error ? err.message : String(err)) };
+  }
+}
+
 export async function sendTelegramMessage(
   chatId: number | string,
   text: string,

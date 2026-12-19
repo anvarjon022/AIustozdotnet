@@ -23,6 +23,7 @@ import {
   computeLineDiff,
   evaluateMasteryGate,
 } from '../server/pedagogy.ts';
+import { ensureRuntimeSecrets, getAutoBootStatus } from '../server/autoboot.ts';
 
 test('redactSecrets scrubs Gemini, GitHub, and Telegram tokens', () => {
   const sample =
@@ -240,4 +241,25 @@ test('calculateStreaks computes current streak, longest streak, active days, and
   assert.equal(stats.currentStreak, 2);
   assert.equal(stats.activeDaysCount, 6);
   assert.equal(stats.totalScore, 14);
+});
+
+test('ensureRuntimeSecrets auto-generates strong webhook and scheduler secrets when omitted', () => {
+  const prevHook = process.env.TELEGRAM_WEBHOOK_SECRET;
+  const prevSched = process.env.SCHEDULER_AUTH_TOKEN;
+  delete process.env.TELEGRAM_WEBHOOK_SECRET;
+  delete process.env.SCHEDULER_AUTH_TOKEN;
+
+  ensureRuntimeSecrets();
+  const status = getAutoBootStatus();
+
+  assert.equal(status.secretsAutoManaged, true);
+  assert.equal(status.webhookSecretReady, true);
+  assert.equal(status.schedulerTokenReady, true);
+  assert.ok((process.env.TELEGRAM_WEBHOOK_SECRET || '').length >= 32);
+  assert.ok((process.env.SCHEDULER_AUTH_TOKEN || '').length >= 32);
+
+  if (prevHook !== undefined) process.env.TELEGRAM_WEBHOOK_SECRET = prevHook;
+  else delete process.env.TELEGRAM_WEBHOOK_SECRET;
+  if (prevSched !== undefined) process.env.SCHEDULER_AUTH_TOKEN = prevSched;
+  else delete process.env.SCHEDULER_AUTH_TOKEN;
 });
