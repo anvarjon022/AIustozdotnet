@@ -62,6 +62,7 @@ export default function App() {
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [initializing, setInitializing] = useState(false);
   const [signingIn, setSigningIn] = useState(false);
+  const [signInSuccess, setSignInSuccess] = useState(false);
   const [authError, setAuthError] = useState<FormattedAuthError | null>(null);
   const [page, setPage] = useState<PageId>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -156,19 +157,12 @@ export default function App() {
         setSnapshot(null);
         setWorkspaceError(null);
         setAuthReady(true);
-        const msg =
-          lang === 'uz'
-            ? `Kirish rad etildi (${deniedEmail}). Ushbu admin panel faqat dasturchi.info@gmail.com uchun ochiq.`
-            : `Access denied (${deniedEmail}). This admin panel is restricted to dasturchi.info@gmail.com.`;
+        const msg = 'Sizda vakolat yo‘q!';
         setAuthError({
-          code: 'auth/owner-only',
+          code: 'auth/unauthorized',
           message: msg,
-          hint:
-            lang === 'uz'
-              ? 'Google hisobni almashtirib dasturchi.info@gmail.com bilan kiring.'
-              : 'Please switch accounts and sign in with dasturchi.info@gmail.com.',
+          hint: '',
         });
-        showToast(msg, 'error');
         return;
       }
       setUser(u);
@@ -177,6 +171,7 @@ export default function App() {
         setAuthError(null);
         await loadAuthenticatedUser(u);
       } else {
+        setSignInSuccess(false);
         setSnapshot(null);
         setWorkspaceError(null);
       }
@@ -185,16 +180,27 @@ export default function App() {
   }, [lang, loadAuthenticatedUser, showToast]);
 
   const handleSignIn = async () => {
-    if (signingIn) return;
+    if (signingIn || signInSuccess) return;
     setSigningIn(true);
     setAuthError(null);
     try {
-      await signInWithPopup(auth, googleProvider);
+      const cred = await signInWithPopup(auth, googleProvider);
+      if (
+        cred.user.email?.toLowerCase() === 'dasturchi.info@gmail.com' &&
+        cred.user.emailVerified
+      ) {
+        setSignInSuccess(true);
+        window.setTimeout(() => setSignInSuccess(false), 550);
+      }
     } catch (err) {
-      console.error('Google Sign-In error:', err);
-      const formatted = formatAuthError(err, lang);
+      const formatted = formatAuthError(err, 'uz');
+      if (
+        formatted.code !== 'auth/popup-closed-by-user' &&
+        formatted.code !== 'auth/cancelled-popup-request'
+      ) {
+        console.error('Google Sign-In error:', err);
+      }
       setAuthError(formatted);
-      showToast(`${formatted.message} (${formatted.code})`, 'error');
     } finally {
       setSigningIn(false);
     }
@@ -203,7 +209,7 @@ export default function App() {
   const handleCopyHostname = async () => {
     try {
       await navigator.clipboard.writeText(currentHost);
-      showToast(lang === 'uz' ? 'Domen nusxalandi!' : 'Domain copied!', 'success');
+      showToast('Domen nusxalandi!', 'success');
     } catch {
       showToast(currentHost, 'info');
     }
@@ -262,13 +268,14 @@ export default function App() {
     );
   }
 
-  if (!user) {
+  if (!user || signInSuccess) {
     return (
       <ErrorBoundary>
         <NeuralLoginScreen
           lang={lang}
           theme={theme}
           signingIn={signingIn}
+          signInSuccess={signInSuccess}
           authError={authError}
           currentHost={currentHost}
           currentUrl={currentUrl}
@@ -277,6 +284,7 @@ export default function App() {
           onToggleTheme={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
           onSignIn={handleSignIn}
           onCopyHostname={handleCopyHostname}
+          onDismissError={() => setAuthError(null)}
         />
         {toastBanner}
       </ErrorBoundary>

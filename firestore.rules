@@ -23,12 +23,18 @@ service cloud.firestore {
       return resource.data;
     }
 
+    function isOwnerEmail() {
+      return isSignedIn()
+        && request.auth.token.email == 'dasturchi.info@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
     function isDocOwner() {
-      return isSignedIn() && existing().ownerId == request.auth.uid;
+      return isOwnerEmail() && existing().ownerId == request.auth.uid;
     }
 
     function isCreatingOwnDoc() {
-      return isSignedIn()
+      return isOwnerEmail()
         && incoming().ownerId is string
         && incoming().ownerId.size() > 0
         && incoming().ownerId.size() <= 128
@@ -42,12 +48,6 @@ service cloud.firestore {
         && (!('createdAt' in existing()) || incoming().createdAt == existing().createdAt);
     }
 
-    function isOwnerEmail() {
-      return isSignedIn()
-        && request.auth.token.email == 'dasturchi.info@gmail.com'
-        && request.auth.token.email_verified == true;
-    }
-
     function isValidOptionalStr(data, field, maxLen) {
       return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
     }
@@ -56,10 +56,10 @@ service cloud.firestore {
       return (field in data) && data[field] is string && data[field].size() > 0 && data[field].size() <= maxLen;
     }
 
-    // Users collection: strict PII isolation and role protection
+    // Users collection: strict PII isolation and owner-only access
     match /users/{userId} {
-      allow get: if isSignedIn() && isValidId(userId) && userId == request.auth.uid;
-      allow create: if isSignedIn()
+      allow get: if isOwnerEmail() && isValidId(userId) && userId == request.auth.uid;
+      allow create: if isOwnerEmail()
         && isValidId(userId)
         && userId == request.auth.uid
         && isCreatingOwnDoc()
@@ -68,8 +68,8 @@ service cloud.firestore {
         && isValidOptionalStr(incoming(), 'timezone', 64)
         && isValidOptionalStr(incoming(), 'githubUsername', 64)
         && (incoming().primaryLanguage == 'uz' || incoming().primaryLanguage == 'en')
-        && ((incoming().role == 'learner') || (incoming().role == 'owner' && isOwnerEmail()));
-      allow update: if isSignedIn()
+        && incoming().role == 'owner';
+      allow update: if isOwnerEmail()
         && isValidId(userId)
         && userId == request.auth.uid
         && isUpdatingOwnDoc()
@@ -83,7 +83,7 @@ service cloud.firestore {
     // Owner-scoped standard collections (strictly isolated by ownerId)
     match /userPreferences/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && (incoming().uiLanguage == 'en' || incoming().uiLanguage == 'uz')
         && (incoming().theme == 'dark' || incoming().theme == 'light');
@@ -95,7 +95,7 @@ service cloud.firestore {
 
     match /telegramAccounts/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'telegramUserId', 32);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'telegramUserId', 32);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -103,7 +103,7 @@ service cloud.firestore {
 
     match /learningPaths/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -111,7 +111,7 @@ service cloud.firestore {
 
     match /curriculumModules/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -119,7 +119,7 @@ service cloud.firestore {
 
     match /lessons/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -127,7 +127,7 @@ service cloud.firestore {
 
     match /lessonProgress/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming().status in ['LOCKED', 'AVAILABLE', 'IN_PROGRESS', 'MASTERED'];
       allow update: if isValidId(docId) && isUpdatingOwnDoc()
@@ -137,7 +137,7 @@ service cloud.firestore {
 
     match /dailyPlans/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 160);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -145,7 +145,7 @@ service cloud.firestore {
 
     match /assignments/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'title', 200)
         && incoming().status in ['PENDING', 'IN_PROGRESS', 'SUBMITTED', 'REVIEWING', 'PASSED', 'NEEDS_REVISION'];
@@ -158,7 +158,7 @@ service cloud.firestore {
 
     match /submissions/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'code', 30000)
         && incoming().source in ['web', 'telegram', 'github'];
@@ -168,7 +168,7 @@ service cloud.firestore {
 
     match /codeReviews/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming().score is number && incoming().score >= 0 && incoming().score <= 100
         && incoming().analysisMode in ['static_ai', 'isolated_sandbox'];
@@ -178,7 +178,7 @@ service cloud.firestore {
 
     match /examinations/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -186,7 +186,7 @@ service cloud.firestore {
 
     match /examResults/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming().score is number && incoming().score >= 0 && incoming().score <= 100;
       allow update: if false;
@@ -195,7 +195,7 @@ service cloud.firestore {
 
     match /skillMastery/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'skill', 100);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'skill', 100);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -203,7 +203,7 @@ service cloud.firestore {
 
     match /githubConnections/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && incoming().permissionMode == 'read_only';
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && incoming().permissionMode == 'read_only';
       allow delete: if isValidId(docId) && isDocOwner();
@@ -211,7 +211,7 @@ service cloud.firestore {
 
     match /githubProjects/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'name', 120);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'name', 120);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -219,7 +219,7 @@ service cloud.firestore {
 
     match /githubActivity/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'repoName', 120);
       allow update: if false;
       allow delete: if isValidId(docId) && isDocOwner();
@@ -227,7 +227,7 @@ service cloud.firestore {
 
     match /projectMilestones/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -235,7 +235,7 @@ service cloud.firestore {
 
     match /focusSessions/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'topic', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'topic', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -243,7 +243,7 @@ service cloud.firestore {
 
     match /reminders/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -251,7 +251,7 @@ service cloud.firestore {
 
     match /notificationJobs/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'idempotencyKey', 128);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'idempotencyKey', 128);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -259,7 +259,7 @@ service cloud.firestore {
 
     match /conversations/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'agentId', 64);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'agentId', 64);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -267,7 +267,7 @@ service cloud.firestore {
 
     match /messages/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'content', 12000);
       allow update: if false;
       allow delete: if isValidId(docId) && isDocOwner();
@@ -275,7 +275,7 @@ service cloud.firestore {
 
     match /aiMemories/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming().category in ['mistake', 'gap', 'achievement', 'preference', 'goal', 'summary']
         && isValidRequiredStr(incoming(), 'content', 2000);
@@ -286,7 +286,7 @@ service cloud.firestore {
 
     match /agentConfigurations/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'agentKey', 64);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'agentKey', 64);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -294,7 +294,7 @@ service cloud.firestore {
 
     match /agentExecutions/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'agentKey', 64);
       allow update: if false;
       allow delete: if isValidId(docId) && isDocOwner();
@@ -302,7 +302,7 @@ service cloud.firestore {
 
     match /dailyReports/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'summary', 4000);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'summary', 4000);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -310,7 +310,7 @@ service cloud.firestore {
 
     match /weeklyReports/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'summary', 4000);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'summary', 4000);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -318,7 +318,7 @@ service cloud.firestore {
 
     match /motivationHistory/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'message', 2000);
       allow update: if false;
       allow delete: if isValidId(docId) && isDocOwner();
@@ -326,7 +326,7 @@ service cloud.firestore {
 
     match /projectIdeas/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -334,7 +334,7 @@ service cloud.firestore {
 
     match /jobVacancies/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'title', 200);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -342,7 +342,7 @@ service cloud.firestore {
 
     match /apiUsage/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming()['service'] in ['gemini', 'telegram', 'github', 'jobs', 'sandbox'];
       allow update: if isValidId(docId) && isUpdatingOwnDoc()
@@ -352,7 +352,7 @@ service cloud.firestore {
 
     match /auditLogs/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'action', 120);
       allow update: if false;
       allow delete: if false;
@@ -360,7 +360,7 @@ service cloud.firestore {
 
     match /systemSettings/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'key', 120);
       allow update: if isValidId(docId) && isUpdatingOwnDoc() && isValidRequiredStr(incoming(), 'key', 120);
       allow delete: if isValidId(docId) && isDocOwner();
@@ -368,7 +368,7 @@ service cloud.firestore {
 
     match /processedTelegramUpdates/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc() && isValidRequiredStr(incoming(), 'updateId', 64);
       allow update: if false;
       allow delete: if isValidId(docId) && isDocOwner();
@@ -376,7 +376,7 @@ service cloud.firestore {
 
     match /flashcards/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'front', 1000)
         && isValidRequiredStr(incoming(), 'back', 3000)
@@ -393,7 +393,7 @@ service cloud.firestore {
 
     match /mockInterviews/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming()['track'] in ['csharp_clr', 'aspnet_ef', 'sql_postgres', 'solid_arch', 'algorithms', 'system_design']
         && incoming()['difficulty'] in ['junior', 'middle']
@@ -407,7 +407,7 @@ service cloud.firestore {
 
     match /feynmanChecks/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'concept', 200)
         && isValidRequiredStr(incoming(), 'studentExplanation', 5000);
@@ -417,7 +417,7 @@ service cloud.firestore {
 
     match /misconceptions/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'topic', 120)
         && isValidRequiredStr(incoming(), 'summary', 1000)
@@ -432,7 +432,7 @@ service cloud.firestore {
 
     match /activityDays/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && isValidRequiredStr(incoming(), 'dateKey', 10);
       allow update: if isValidId(docId) && isUpdatingOwnDoc()
@@ -442,7 +442,7 @@ service cloud.firestore {
 
     match /careerAudits/{docId} {
       allow get: if isValidId(docId) && isDocOwner();
-      allow list: if isSignedIn() && existing().ownerId == request.auth.uid;
+      allow list: if isOwnerEmail() && existing().ownerId == request.auth.uid;
       allow create: if isValidId(docId) && isCreatingOwnDoc()
         && incoming()['auditType'] in ['cv_match', 'github_readme']
         && isValidRequiredStr(incoming(), 'targetTitle', 200);

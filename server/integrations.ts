@@ -287,7 +287,18 @@ export async function searchRealJobVacancies(query: string, location: string): P
       if (process.env.JOB_SEARCH_API_KEY) {
         headers.Authorization = `Bearer ${process.env.JOB_SEARCH_API_KEY}`;
       }
-      const res = await fetch(target.toString(), { headers });
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 10000);
+      let res: Response;
+      try {
+        res = await fetch(target.toString(), {
+          headers,
+          redirect: 'manual',
+          signal: controller.signal,
+        });
+      } finally {
+        clearTimeout(timer);
+      }
       if (res.ok) {
         const data = (await res.json()) as { jobs?: Array<Record<string, unknown>> };
         if (Array.isArray(data.jobs)) {
@@ -398,6 +409,7 @@ export async function runExternalSandboxIfConfigured(code: string): Promise<stri
       method: 'POST',
       headers,
       body: JSON.stringify({ language: 'csharp', code }),
+      redirect: 'manual',
       signal: controller.signal,
     });
     if (!res.ok) return null;

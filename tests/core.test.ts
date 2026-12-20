@@ -25,6 +25,7 @@ import {
   evaluateMasteryGate,
 } from '../server/pedagogy.ts';
 import { ensureRuntimeSecrets, getAutoBootStatus } from '../server/autoboot.ts';
+import { decryptString, encryptString, isEncryptedEnvelope } from '../server/crypto.ts';
 
 test('redactSecrets scrubs Gemini, GitHub, and Telegram tokens', () => {
   const sample =
@@ -275,4 +276,40 @@ test('isOwnerEmailAllowed permits only verified owner Google email', () => {
   assert.equal(isOwnerEmailAllowed(undefined, true), false);
   if (prev !== undefined) process.env.OWNER_EMAIL = prev;
   else delete process.env.OWNER_EMAIL;
+});
+
+test('AES-256-GCM encryptString/decryptString round-trips securely and rejects tampering', () => {
+  const secret = 'axon-confidential-payload-2026';
+  const env1 = encryptString(secret);
+  const env2 = encryptString(secret);
+  assert.equal(isEncryptedEnvelope(env1), true);
+  assert.notEqual(env1.iv, env2.iv); // fresh nonce each encryption
+  assert.notEqual(env1.ciphertext, secret);
+  assert.equal(decryptString(env1), secret);
+
+  // Flip a byte in the authentication tag and verify GCM rejects decryption
+  const tamperedTag = Buffer.from(env1.tag, 'base64');
+  tamperedTag[0] ^= 0xff;
+  assert.throws(() =>
+    decryptString({ ...env1, tag: tamperedTag.toString('base64') }),
+  );
+});
+
+test('hardened isSafeHttpUrl blocks IPv6 loopback, embedded creds, and numeric IP obfuscation', () => {
+  assert.equal(isSafeHttpUrl('http://[::1]:3000/secret'), false);
+  assert.equal(isSafeHttpUrl('http://[::ffff:127.0.0.1]/admin'), false);
+  assert.equal(isSafeHttpUrl('http://2130706433/'), false);
+  assert.equal(isSafeHttpUrl('http://0x7f000001/'), false);
+  assert.equal(isSafeHttpUrl('https://user:pass@example.com/api'), false);
+  assert.equal(isSafeHttpUrl('http://metadata.google.internal/computeMetadata/v1'), false);
+  assert.equal(isSafeHttpUrl('https://api.github.com/'), true);
+});
+
+test('redactSecrets strips JWTs, Bearer tokens, and extended GitHub prefixes', () => {
+  const fakeJwt = 'eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.abcdef1234567890';
+  const sample = `Authorization: Bearer ${fakeJwt} token=gho_1234567890abcdefghij1234567890`;
+  const cleaned = redactSecrets(sample);
+  assert.ok(!cleaned.includes('eyJhbGci'));
+  assert.ok(!cleaned.includes('gho_'));
+  assert.ok(cleaned.includes('[REDACTED]'));
 });

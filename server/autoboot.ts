@@ -2,6 +2,12 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
+  decryptString,
+  encryptString,
+  getEncryptionKeySource,
+  isEncryptedEnvelope,
+} from './crypto.ts';
+import {
   detectAppBaseUrl,
   getAsiaTashkentTimeHHMM,
   isWithinQuietHours,
@@ -24,6 +30,8 @@ interface RuntimeState {
 
 export interface AutoBootStatus {
   secretsAutoManaged: boolean;
+  encryptionAtRest: boolean;
+  encryptionKeySource: 'env' | 'keyfile' | 'memory';
   webhookSecretReady: boolean;
   schedulerTokenReady: boolean;
   schedulerDaemonActive: boolean;
@@ -78,7 +86,18 @@ function loadState(): RuntimeState {
     if (!fs.existsSync(STATE_FILE)) return {};
     const raw = fs.readFileSync(STATE_FILE, 'utf8');
     const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' ? (parsed as RuntimeState) : {};
+    if (isEncryptedEnvelope(parsed)) {
+      const jsonStr = decryptString(parsed);
+      const inner = JSON.parse(jsonStr);
+      return inner && typeof inner === 'object' ? (inner as RuntimeState) : {};
+    }
+    // Legacy plaintext runtime state detected — upgrade immediately to AES-256-GCM at rest
+    if (parsed && typeof parsed === 'object') {
+      const migrated = parsed as RuntimeState;
+      saveState(migrated);
+      return migrated;
+    }
+    return {};
   } catch {
     return {};
   }
@@ -87,7 +106,11 @@ function loadState(): RuntimeState {
 function saveState(next: RuntimeState): void {
   try {
     fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(STATE_FILE, JSON.stringify(next, null, 2), { encoding: 'utf8', mode: 0o600 });
+    const envelope = encryptString(JSON.stringify(next));
+    fs.writeFileSync(STATE_FILE, JSON.stringify(envelope, null, 2), {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
   } catch (err) {
     console.warn('AutoBoot state persistence skipped:', redactSecrets(err instanceof Error ? err.message : String(err)));
   }
@@ -242,6 +265,8 @@ export function startInternalSchedulerDaemon(): void {
 export function getAutoBootStatus(): AutoBootStatus {
   return {
     secretsAutoManaged,
+    encryptionAtRest: true,
+    encryptionKeySource: getEncryptionKeySource(),
     webhookSecretReady: Boolean((process.env.TELEGRAM_WEBHOOK_SECRET || '').trim()),
     schedulerTokenReady: Boolean((process.env.SCHEDULER_AUTH_TOKEN || '').trim()),
     schedulerDaemonActive: Boolean(schedulerTimer),

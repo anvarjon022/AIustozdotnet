@@ -5,8 +5,13 @@ import type { Request, Response, NextFunction } from 'express';
 const SECRET_PATTERNS = [
   /AIza[0-9A-Za-z\-_]{20,}/g,
   /ghp_[0-9A-Za-z]{20,}/g,
+  /gho_[0-9A-Za-z]{20,}/g,
+  /ghu_[0-9A-Za-z]{20,}/g,
+  /ghs_[0-9A-Za-z]{20,}/g,
   /github_pat_[0-9A-Za-z_]{20,}/g,
   /sk-[0-9A-Za-z\-_]{20,}/g,
+  /eyJ[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}\.[A-Za-z0-9\-_]{10,}/g, // JWTs
+  /Bearer\s+[A-Za-z0-9\-._~+/]+=*/gi,
   /\b\d{8,12}:[A-Za-z0-9_\-]{30,}\b/g, // Telegram bot tokens
 ];
 
@@ -55,16 +60,31 @@ export function isSafeHttpUrl(urlStr: string): boolean {
   try {
     const parsed = new URL(urlStr);
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
+    if (parsed.username || parsed.password) return false;
+
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (
+      !host ||
       host === 'localhost' ||
+      host.endsWith('.localhost') ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal') ||
+      host === 'metadata.google.internal' ||
       host === '127.0.0.1' ||
       host === '0.0.0.0' ||
+      host === '::' ||
       host === '::1' ||
       host === '169.254.169.254' ||
+      host.startsWith('127.') ||
       host.startsWith('10.') ||
       host.startsWith('192.168.') ||
-      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[0-1])\./.test(host) ||
+      /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./.test(host) ||
+      /^::ffff:/i.test(host) ||
+      /^(fc|fd|fe80:)/i.test(host) ||
+      /^\d+$/.test(host) ||
+      /^0x[0-9a-f]+$/i.test(host)
     ) {
       return false;
     }
@@ -74,28 +94,70 @@ export function isSafeHttpUrl(urlStr: string): boolean {
   }
 }
 
-// Simple in-memory sliding-window rate limiter for API routes
+// Bounded in-memory sliding-window rate limiter preventing DoS and RAM exhaustion
 const rateBuckets = new Map<string, { count: number; resetAt: number }>();
+const MAX_RATE_BUCKETS = 10_000;
+
+function pruneExpiredBuckets(now: number): void {
+  for (const [k, v] of rateBuckets) {
+    if (now > v.resetAt) rateBuckets.delete(k);
+  }
+  while (rateBuckets.size >= MAX_RATE_BUCKETS) {
+    const oldest = rateBuckets.keys().next().value;
+    if (!oldest) break;
+    rateBuckets.delete(oldest);
+  }
+}
 
 export function createRateLimiter(maxRequests: number, windowMs: number) {
   return (req: Request, res: Response, next: NextFunction) => {
-    const key = `${req.ip || 'unknown'}:${req.path}`;
+    const ip = req.ip || 'unknown';
+    const routeKey = `${req.baseUrl}${req.path}`.slice(0, 128);
+    const key = `${ip}:${routeKey}`;
     const now = Date.now();
+    if (rateBuckets.size >= MAX_RATE_BUCKETS) {
+      pruneExpiredBuckets(now);
+    }
     const bucket = rateBuckets.get(key);
     if (!bucket || now > bucket.resetAt) {
       rateBuckets.set(key, { count: 1, resetAt: now + windowMs });
       return next();
     }
     if (bucket.count >= maxRequests) {
+      const retryAfter = Math.max(1, Math.ceil((bucket.resetAt - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfter));
       res.status(429).json({
         error: 'Rate limit exceeded. Please wait before retrying.',
-        retryAfterSeconds: Math.ceil((bucket.resetAt - now) / 1000),
+        retryAfterSeconds: retryAfter,
       });
       return;
     }
     bucket.count += 1;
     next();
   };
+}
+
+/**
+ * Sets defensive HTTP security headers compatible with embedded preview iframes
+ * and Google Sign-In popups.
+ */
+export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-XSS-Protection', '0');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=()');
+
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || '');
+  if (process.env.NODE_ENV === 'production' && proto.includes('https')) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+
+  if (req.path.startsWith('/api/')) {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  next();
 }
 
 // Firebase ID token verification using Google's public JWKS (zero IAM required)

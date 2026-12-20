@@ -76,7 +76,7 @@ export const NAV_GROUPS: Array<{
 export const COPY = {
   en: {
     signInTitle: 'AXON Mentor AI',
-    signInSubtitle: 'Personal C# and .NET engineering mentorship platform for Anvarjon Olimjonov. Sign in with your owner Google account to access your private workspace.',
+    signInSubtitle: 'Restricted system containing confidential engineering data — access is limited to authorized personnel only. Verify your identity with Google.',
     signInButton: 'Sign in with Google',
     signOut: 'Sign out',
     initializeTitle: 'Initialize your workspace',
@@ -100,7 +100,7 @@ export const COPY = {
   },
   uz: {
     signInTitle: 'AXON Mentor AI',
-    signInSubtitle: 'Anvarjon Olimjonov uchun shaxsiy C# va .NET muhandislik mentorlik platformasi. Shaxsiy ish maydoniga kirish uchun Google akkauntingiz bilan kiring.',
+    signInSubtitle: 'Yopiq tizim. Bu yerda maxfiy muhandislik ma’lumotlari saqlanadi — kirish faqat vakolatli shaxsga ruxsat etilgan. Shaxsingizni Google orqali tasdiqlang.',
     signInButton: 'Google orqali kirish',
     signOut: 'Chiqish',
     initializeTitle: 'Ish maydonini boshlash',

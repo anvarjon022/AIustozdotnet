@@ -51,6 +51,7 @@ import {
   redactSecrets,
   requireFirebaseAuth,
   requireSchedulerAuth,
+  securityHeadersMiddleware,
   type AuthedRequest,
 } from './server/security.ts';
 import {
@@ -71,11 +72,24 @@ const __dirname = path.dirname(__filename);
 ensureRuntimeSecrets();
 
 const app = express();
+app.disable('x-powered-by');
 app.set('trust proxy', 1);
-app.use(express.json({ limit: '2mb' }));
+app.use(securityHeadersMiddleware);
+app.use(express.json({ limit: '512kb' }));
 
 const apiLimiter = createRateLimiter(60, 60_000);
 const aiLimiter = createRateLimiter(25, 60_000);
+const webhookLimiter = createRateLimiter(30, 60_000);
+const schedulerLimiter = createRateLimiter(15, 60_000);
+
+const ALLOWED_TEST_SERVICES = new Set([
+  'gemini',
+  'telegram',
+  'github',
+  'jobs',
+  'scheduler',
+  'sandbox',
+]);
 
 // Public health endpoint (zero secrets exposed)
 app.get('/api/health', (req, res) => {
@@ -176,7 +190,11 @@ app.get('/api/integrations/status', apiLimiter, requireFirebaseAuth, (req, res) 
 
 // Test live connectivity for individual integrations
 app.post('/api/integrations/test/:service', apiLimiter, requireFirebaseAuth, async (req, res) => {
-  const service = req.params.service;
+  const service = String(req.params.service || '');
+  if (!ALLOWED_TEST_SERVICES.has(service)) {
+    res.status(400).json({ ok: false, message: 'Unknown integration service.' });
+    return;
+  }
   const started = Date.now();
   try {
     if (service === 'gemini') {
@@ -376,7 +394,7 @@ app.post('/api/career/audit', aiLimiter, requireFirebaseAuth, async (req: Authed
 });
 
 // Telegram webhook (verified via secret token header + owner allowlist)
-app.post('/api/telegram/webhook', apiLimiter, async (req, res) => {
+app.post('/api/telegram/webhook', webhookLimiter, async (req, res) => {
   const secretHeader = req.headers['x-telegram-bot-api-secret-token'];
   const headerStr = Array.isArray(secretHeader) ? secretHeader[0] : secretHeader;
   if (!verifyWebhookSecretHeader(headerStr)) {
@@ -522,7 +540,7 @@ app.get('/api/jobs/search', apiLimiter, requireFirebaseAuth, async (req, res) =>
 });
 
 // Scheduler execution endpoint for Cloud Scheduler / Ubuntu Cron
-app.post('/api/scheduler/run', apiLimiter, requireSchedulerAuth, async (_req, res) => {
+app.post('/api/scheduler/run', schedulerLimiter, requireSchedulerAuth, async (_req, res) => {
   const hhmm = getAsiaTashkentTimeHHMM();
   const ownerChatId = (process.env.OWNER_TELEGRAM_ID || '').split(',')[0].trim();
   let telegramNotified = false;
@@ -545,6 +563,30 @@ app.post('/api/scheduler/run', apiLimiter, requireSchedulerAuth, async (_req, re
     tashkentTime: hhmm,
     telegramNotified,
   });
+});
+
+// Global JSON / error handler preventing stack trace leaks
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (
+    err &&
+    typeof err === 'object' &&
+    'type' in err &&
+    (err as { type?: string }).type === 'entity.parse.failed'
+  ) {
+    res.status(400).json({ error: 'Invalid JSON payload.' });
+    return;
+  }
+  if (
+    err &&
+    typeof err === 'object' &&
+    'status' in err &&
+    (err as { status?: number }).status === 413
+  ) {
+    res.status(413).json({ error: 'Payload too large.' });
+    return;
+  }
+  console.error('Unhandled server error:', redactSecrets(err instanceof Error ? err.message : String(err)));
+  res.status(500).json({ error: 'Internal server error.' });
 });
 
 // Serve Vite in dev mode or static build in production

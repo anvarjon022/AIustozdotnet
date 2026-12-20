@@ -19,6 +19,7 @@ import {
   YAxis,
 } from 'recharts';
 import { apiFetch } from '../../lib/api';
+import { safeExternalUrl } from '../../lib/crypto';
 import {
   applyAutoMemoryUpdates,
   createOwnerDoc,
@@ -660,11 +661,11 @@ export const LessonsView: React.FC<LearningProps> = ({
               {lang === 'uz' ? lesson.titleUz : lesson.title}
             </h2>
           </div>
-          {lesson.docsUrl && (
+          {safeExternalUrl(lesson.docsUrl) && (
             <a
-              href={lesson.docsUrl}
+              href={safeExternalUrl(lesson.docsUrl)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
             >
               Microsoft Learn

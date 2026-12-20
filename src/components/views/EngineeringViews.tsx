@@ -10,6 +10,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import { apiFetch } from '../../lib/api';
+import { safeExternalUrl } from '../../lib/crypto';
 import {
   addMemoryEntry,
   applyAutoMemoryUpdates,
@@ -108,9 +109,9 @@ export const GithubPortfolioView: React.FC<EngProps> = ({
                   {liveData.profile.name || liveData.profile.login}
                 </div>
                 <a
-                  href={liveData.profile.htmlUrl}
+                  href={safeExternalUrl(liveData.profile.htmlUrl) || '#'}
                   target="_blank"
-                  rel="noreferrer"
+                  rel="noopener noreferrer"
                   className="text-xs font-mono text-blue-600 dark:text-blue-400 hover:underline inline-flex items-center gap-1"
                 >
                   @{liveData.profile.login}
@@ -135,9 +136,9 @@ export const GithubPortfolioView: React.FC<EngProps> = ({
                 <div key={r.id} className="px-5 py-3 flex items-center justify-between gap-4 text-sm">
                   <div className="min-w-0">
                     <a
-                      href={r.htmlUrl}
+                      href={safeExternalUrl(r.htmlUrl) || '#'}
                       target="_blank"
-                      rel="noreferrer"
+                      rel="noopener noreferrer"
                       className="font-medium text-slate-900 dark:text-slate-100 hover:text-blue-600 truncate block"
                     >
                       {r.name}
@@ -867,9 +868,9 @@ export const CareerCenterView: React.FC<EngProps> = ({
                     </div>
                   </div>
                   <a
-                    href={j.url}
+                    href={safeExternalUrl(j.url) || '#'}
                     target="_blank"
-                    rel="noreferrer"
+                    rel="noopener noreferrer"
                     className="inline-flex items-center gap-1.5 text-xs font-medium text-blue-600 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0"
                   >
                     Apply
